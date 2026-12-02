@@ -81,7 +81,30 @@
       itens.map(function (i) { return (i.h ? 'às ' + i.h + ', ' : '') + i.t; }).join('; ') + '.';
   }
 
+  function temDia(n) {
+    return /amanha|\bhoje\b|\bdia \d{1,2}\b|segunda|terca|quarta|quinta|sexta|sabado|domingo/.test(n);
+  }
+
+  function agendarCirurgia(t, n) {
+    var d = acharDia(n), hora = acharHora(n);
+    var m = t.match(/\b(?:no|na|em|do|da)\s+((?:hospital|santa casa|cl[ií]nica|policl[ií]nica|fundação|fundacao)[^,.]*?)(?=\s+(?:amanh|hoje|dia\s|às|as\s|\d|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)|$)/i);
+    if (!m) return 'Em qual hospital será a cirurgia? Diga, por exemplo: agendar cirurgia no Hospital da Baleia dia 10 às 8 horas.';
+    var c = {
+      id: 'cir' + Date.now(), data: iso(d), hospital: m[1].trim().toUpperCase(),
+      medico: '', paciente: '', conv: '', status: (typeof cirStatusAtual !== 'undefined' ? cirStatusAtual : ''),
+      procedimento: '', material: '', valor: 0, comissaoPct: 3, comissaoValor: 0,
+      obs: 'Criado pelo Jarvis' + (hora ? ' (horário ' + hora + ')' : ''), itens: [], orcId: null, updatedAt: Date.now()
+    };
+    cirurgias.unshift(c);
+    try { saveNewData(); } catch (e) {}
+    try { fbPutRecord('cirurgias', c); } catch (e) {}
+    try { rCirurgias(); } catch (e) {}
+    return 'Cirurgia agendada: ' + c.hospital + ', ' + nomeDia(d) + (hora ? ' às ' + hora : '') + '. Complete médico e paciente na aba Cirurgias.';
+  }
+
   function agendar(t, n) {
+    if (!temDia(n)) return 'Para qual dia? Diga, por exemplo: agendar ' + (/cirurgia/.test(n) ? 'cirurgia no Hospital da Baleia' : 'reunião') + ' amanhã às 9 horas.';
+    if (/cirurgia/.test(n)) return agendarCirurgia(t, n);
     var d = acharDia(n), hora = acharHora(n);
     var desc = t
       .replace(/^\s*(?:jarvis[,\s]*)?(?:por favor[,\s]*)?(?:agend\w+|marc\w+|anot\w+)\s*(?:um|uma|o|a)?\s*/i, '')
