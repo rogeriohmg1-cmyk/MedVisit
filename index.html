@@ -1591,7 +1591,7 @@ function rUpcoming(){
 
   // Adicionar agendamentos livres futuros
   const agdFut = agendamentos
-    .filter(a=>a.data && new Date(a.data+'T00:00Z')>=hoje)
+    .filter(a=>a.data && new Date(a.data+'T00:00')>=hoje)
     .map(a=>({...a, d:new Date(a.data+'T00:00'), _tipo:'agd'}))
     .sort((a,b)=>a.d-b.d)
     .slice(0,6);
