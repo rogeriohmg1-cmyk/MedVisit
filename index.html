@@ -912,7 +912,7 @@ html,body{height:100%;background:#F0F4F8;font-family:-apple-system,BlinkMacSyste
     <div class="sh-sec">Identificação</div>
     <div class="fg2">
       <div class="frow"><label>Data *</label><input type="date" id="o-data"></div>
-      <div class="frow"><label>Nº Orçamento *</label><input type="text" id="o-num" placeholder="Ex: 124491"></div>
+      <div class="frow"><label>Nº Orçamento *</label><input type="text" id="o-num" placeholder="Ex: 18.328 ou 18328"></div>
     </div>
     <div class="frow"><label>Cliente / Hospital *</label><input type="text" id="o-cliente" list="o-cliente-list" placeholder="Ex: Santa Casa Diamantina" autocomplete="off" style="text-transform:uppercase"><datalist id="o-cliente-list"></datalist></div>
     <div class="frow"><label>Médico</label>
@@ -2019,7 +2019,7 @@ function importOrcs(lista){
   (lista||[]).forEach(o=>{
     if(!o.id||tem.has(chave(o))||orcs.some(x=>x.id===o.id)) return;
     const d=docs.find(x=>norm(x.nome).replace(/^DRA?\.? /,'')===norm(o.medico));
-    const rec={...o,medico:d?d.nome:o.medico,updatedAt:Date.now()};
+    const rec={...o,num:fmtOrcNum(o.num),medico:d?d.nome:o.medico,updatedAt:Date.now()};
     orcs.unshift(rec); tem.add(chave(rec)); fbPutRecord('orcs',rec); n++;
     if(rec.conv&&!CONV_FIXOS.includes(rec.conv)&&!convenios.includes(rec.conv)){convenios.push(rec.conv);saveConvenios();fbPutConvenio(rec.conv);}
   });
@@ -3247,7 +3247,7 @@ function openOrcSheet(id){
 
 function saveOrc(){
  try{
-  const num=ge('o-num').value.trim();
+  const num=fmtOrcNum(ge('o-num').value);
   const cliente=ge('o-cliente').value.trim().toUpperCase();
   const itensArr=collectItens('itens-body');
   const itensTotal=itensArr.reduce((s,it)=>s+(it.vtotal||0),0);
@@ -3626,6 +3626,19 @@ function filterOrcEsteMes(){
   }
   rOrc();
 }
+// Nº do orçamento: aceita com ou sem ponto (18328 = 18.328)
+const digitosNum=n=>String(n||'').replace(/\D/g,'');
+function fmtOrcNum(n){
+  const t=String(n||'').trim();
+  if(!/^[\d.\s]+$/.test(t)) return t; // "s/n" e outros textos ficam como estão
+  const d=digitosNum(t);
+  return d.length>3 ? d.replace(/\B(?=(\d{3})+(?!\d))/g,'.') : d;
+}
+function numConfere(num,q){
+  if(!/^[\d.\s]+$/.test(q)) return false;
+  const d=digitosNum(q);
+  return !!d && digitosNum(num).includes(d);
+}
 function rOrc(){
   rebuildConvFilter();
   const q=(ge('so')?ge('so').value:'').toLowerCase();
@@ -3636,7 +3649,7 @@ function rOrc(){
 
   const filt=orcs.filter(o=>{
     if(cf && !(o.conv||'').toUpperCase().includes(cf.toUpperCase()))return false;
-    if(q && !String(o.num||'').toLowerCase().includes(q) && !(o.cliente||'').toLowerCase().includes(q) && !(o.medico||'').toLowerCase().includes(q) && !(o.paciente||'').toLowerCase().includes(q) && !(o.material||'').toLowerCase().includes(q))return false;
+    if(q && !String(o.num||'').toLowerCase().includes(q) && !numConfere(o.num,q) && !(o.cliente||'').toLowerCase().includes(q) && !(o.medico||'').toLowerCase().includes(q) && !(o.paciente||'').toLowerCase().includes(q) && !(o.material||'').toLowerCase().includes(q))return false;
     if(idadeF){
       if(!o.data)return false;
       const dias=Math.floor((now-new Date(o.data+'T00:00'))/86400000);
@@ -3659,7 +3672,7 @@ function rOrc(){
       if(!db) return -1;
       return db.localeCompare(da);
     }
-    return String(b.num||'').localeCompare(String(a.num||''),'pt-BR',{numeric:true});
+    return fmtOrcNum(b.num).replace(/\./g,'').localeCompare(fmtOrcNum(a.num).replace(/\./g,''),'pt-BR',{numeric:true});
   });
 
   const countInfo=ge('orc-count-info');
@@ -3728,7 +3741,7 @@ function rOrc(){
       var st = stColor[o.status] || stColor['Em aberto'];
       var row = '<tr>';
       row += '<td style="white-space:nowrap;color:#64748B;font-size:11px">'+dataFmt+diasBadge+'</td>';
-      row += '<td><span class="orc-num">'+(o.num||'')+'</span></td>';
+      row += '<td><span class="orc-num">'+fmtOrcNum(o.num)+'</span></td>';
       row += '<td style="font-size:12px;font-weight:500;min-width:140px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(o.cliente||'')+'</td>';
       row += '<td style="font-size:11px;color:#64748B;min-width:130px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(o.medico||'—')+'</td>';
       row += '<td style="font-size:11px;color:#64748B;min-width:130px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(o.paciente||'—')+'</td>';
