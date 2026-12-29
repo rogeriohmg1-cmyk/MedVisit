@@ -1302,8 +1302,10 @@ const NOMES_UNIFICADOS={
   'Rogério Araujo de Oliveira':['Rogerio Araujo de','Rogerio Araujo','Rogerio Araujo Oliveira'],
   'Antonio Albuquerque de Brito':['Antonio Albuquerque Brito','Antonio Brito'],
   'Felipe E Baires Campos':['Felipe Baires'],
-  'Luis Felipe Luckshal':['Luiz Felipe','Luiz Felipe Luckshal','Luis Felipe Lukshal'],
-  'Rafael dos Santos Malheiro':['Rafael Malheiro'],
+  'Luis Felipe Luckshal':['Luiz Felipe','Luiz Felipe Luckshal','Luis Felipe Lukshal','Luis Felipe'],
+  'Marco Tulio Becheleni Avila':['Marco Tulio Becheleni'],
+  'Gabriel Augusto Silva Carvalho':['Gabriel Carvalho'],
+  'Rafael dos Santos Malheiro':['Rafael Malheiro','Rafael Malheiros','Rafael dos Santos Malheiros'],
   'Rodrigo Carvalho Pinto Coelho':['Rodrigo Carvalho'],
   'Andre Henrique de Almeida':['Andre Henrique','Andre Henrique Almeida']
 };
@@ -3205,7 +3207,7 @@ function rOrcStats(){
 
   const medRows = Object.entries(medMap)
     .map(([nome,d])=>({nome, ...d, conv: d.orcs ? Math.round(d.aprov/d.orcs*100) : 0}))
-    .sort((a,b)=>b.valorOrc - a.valorOrc);
+    .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR',{sensitivity:'base'}));
 
   const maxValor = Math.max(...medRows.map(r=>r.valorOrc), 1);
 
