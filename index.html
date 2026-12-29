@@ -286,6 +286,12 @@ html,body{height:100%;background:#F0F4F8;font-family:-apple-system,BlinkMacSyste
 .pick-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid #F1F5F9;cursor:pointer}
 .pick-row:hover,.pick-row:active{background:#F0FDF4}
 #print-area{display:none}
+/* PC: usa a largura da tela para mostrar todas as colunas */
+@media screen and (min-width:900px){
+  .app{max-width:min(1600px,98vw)}
+  #lorc td{min-width:0!important;max-width:220px!important;white-space:normal!important;overflow-wrap:break-word}
+  #lorc td:nth-child(1),#lorc td:nth-child(2),#lorc td:nth-child(8){white-space:nowrap!important}
+}
 @media print{
   body.print-consulta > *:not(#print-area){display:none!important}
   body.print-consulta #print-area{display:block!important;padding:8px;font-family:Arial,sans-serif;color:#000}
