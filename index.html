@@ -1294,6 +1294,58 @@ function mergeById(localArr, remoteArr){
   });
   return [...map.values()];
 }
+// ── UNIFICAÇÃO DE NOMES DE CIRURGIÕES ──
+// Para juntar outro nome no futuro, basta acrescentar aqui: 'Nome correto': ['variação', ...]
+const NOMES_UNIFICADOS={
+  'Saulo Gabriel Falci':['Saulo'],
+  'Guilherme Lacerda de Toledo':['Guilherme Lacerda'],
+  'Rogério Araujo de Oliveira':['Rogerio Araujo de','Rogerio Araujo','Rogerio Araujo Oliveira'],
+  'Antonio Albuquerque de Brito':['Antonio Albuquerque Brito'],
+  'Felipe E Baires Campos':['Felipe Baires'],
+  'Luis Felipe Luckshal':['Luiz Felipe','Luiz Felipe Luckshal']
+};
+const chaveNome=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^\s*dra?\b\.?/,'').replace(/\s+/g,' ').trim();
+const MAPA_NOMES=new Map();
+Object.entries(NOMES_UNIFICADOS).forEach(([certo,vars])=>[certo,...vars].forEach(v=>MAPA_NOMES.set(chaveNome(v),certo)));
+const nomeCerto=n=>MAPA_NOMES.get(chaveNome(n))||n;
+
+// Corrige visitas/orçamentos/cirurgias/agenda. Só regrava na nuvem o que já existe lá.
+function unificarNomes(coll, lista, remoto){
+  const naNuvem=new Set(remoto.map(r=>String(r.id))), mudados=[];
+  lista.forEach(r=>{
+    let mudou=false;
+    ['medico','cliente'].forEach(c=>{
+      if(r[c] && nomeCerto(r[c])!==r[c]){ r[c]=nomeCerto(r[c]); mudou=true; }
+    });
+    if(mudou){ r.updatedAt=Date.now(); if(naNuvem.has(String(r.id))) mudados.push(r); }
+  });
+  mudados.forEach(r=>fbPutRecord(coll,r));
+}
+// Junta cadastros repetidos do mesmo cirurgião, sem perder dados preenchidos.
+function unificarCadastros(remoto){
+  const naNuvem=new Set(remoto.map(r=>String(r.id))), grupos=new Map(), gravar=[], apagar=[];
+  docs.forEach(d=>{
+    const k=MAPA_NOMES.get(chaveNome(d.nome));
+    if(k){ if(!grupos.has(k)) grupos.set(k,[]); grupos.get(k).push(d); }
+  });
+  grupos.forEach((g,certo)=>{
+    if(g.length===1 && g[0].nome===certo) return;
+    const cheios=d=>Object.values(d).filter(Boolean).length;
+    g.sort((a,b)=>(naNuvem.has(String(b.id))-naNuvem.has(String(a.id))) || cheios(b)-cheios(a));
+    const base=g[0];
+    g.slice(1).forEach(d=>{
+      Object.keys(d).forEach(c=>{ if(!base[c]) base[c]=d[c]; });
+      if(d.obs && !String(base.obs).includes(d.obs)) base.obs+=' | '+d.obs;
+      if(naNuvem.has(String(d.id))) apagar.push(d.id);
+    });
+    base.nome=certo; base.updatedAt=Date.now();
+    docs=docs.filter(d=>d===base||!g.includes(d));
+    if(naNuvem.has(String(base.id))) gravar.push(base);
+  });
+  gravar.forEach(d=>fbPutRecord('docs',d));
+  apagar.forEach(id=>fbDelRecord('docs',id));
+}
+
 function startRealtimeSync(){
   if(!initFB()||fbListenersOn) return;
   if(!fbAuth||!fbAuth.currentUser||fbAuth.currentUser.isAnonymous) return;
@@ -1301,18 +1353,21 @@ function startRealtimeSync(){
   fbColl('visits').on('value',snap=>{
     const arr=collToArray(snap.val());
     visits = arr.length||visits.length ? mergeById(visits, arr) : visits;
+    unificarNomes('visits', visits, arr);
     localStorage.setItem('medvisit-visits',JSON.stringify(visits)); render(); checkReminders();
     if(!arr.length && visits.length) fbOverwriteColl('visits', visits);
   });
   fbColl('docs').on('value',snap=>{
     const arr=collToArray(snap.val());
     docs = arr.length||docs.length ? mergeById(docs, arr) : docs;
+    unificarCadastros(arr);
     localStorage.setItem('medvisit-docs',JSON.stringify(docs)); render();
     if(!arr.length && docs.length) fbOverwriteColl('docs', docs);
   });
   fbColl('orcs').on('value',snap=>{
     const arr=collToArray(snap.val());
     orcs = arr.length||orcs.length ? mergeById(orcs, arr) : orcs;
+    unificarNomes('orcs', orcs, arr);
     localStorage.setItem('medvisit-orcs',JSON.stringify(orcs));
     if(!arr.length && orcs.length) fbOverwriteColl('orcs', orcs);
     rebuildConvFilter();
@@ -1329,6 +1384,7 @@ function startRealtimeSync(){
   fbColl('cirurgias').on('value',snap=>{
     const arr=collToArray(snap.val());
     cirurgias = arr.length||cirurgias.length ? mergeById(cirurgias, arr) : cirurgias;
+    unificarNomes('cirurgias', cirurgias, arr);
     localStorage.setItem('medvisit-cirurgias',JSON.stringify(cirurgias));
     if(!arr.length && cirurgias.length) fbOverwriteColl('cirurgias', cirurgias);
     if(typeof rCirurgias==='function') rCirurgias();
@@ -1337,6 +1393,7 @@ function startRealtimeSync(){
   fbColl('agendamentos').on('value',snap=>{
     const arr=collToArray(snap.val());
     agendamentos = arr.length||agendamentos.length ? mergeById(agendamentos, arr) : agendamentos;
+    unificarNomes('agendamentos', agendamentos, arr);
     localStorage.setItem('medvisit-agd',JSON.stringify(agendamentos));
     if(!arr.length && agendamentos.length) fbOverwriteColl('agendamentos', agendamentos);
     if(typeof rCal==='function') rCal();
@@ -1938,6 +1995,31 @@ function delDoc(id){
 }
 
 // ── MODAIS ──
+// ── ORÇAMENTOS DO CIRURGIÃO (toque no nome) ──
+function abrirOrcsMedico(nome){
+  const esc=t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const brl=v=>(Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const lista=orcs.filter(o=>(o.medico||'').trim()===nome).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
+  let m=ge('modal-orcs-medico');
+  if(!m){
+    m=document.createElement('div'); m.id='modal-orcs-medico'; m.className='modal-ov'; m.style.zIndex=90;
+    m.onclick=e=>closeModal('modal-orcs-medico',e);
+    document.body.appendChild(m);
+  }
+  m.innerHTML=`<div class="sheet"><div class="sh-handle"></div>
+    <div class="sh-title">${esc(nome)}</div>
+    <div style="font-size:12px;color:#64748B;margin-bottom:8px">${lista.length} orçamento(s) · Total ${brl(lista.reduce((t,o)=>t+(Number(o.valor)||0),0))}</div>
+    ${lista.map(o=>`<div data-id="${esc(o.id)}" style="padding:10px 0;border-bottom:1px solid #E2E8F0;cursor:pointer;color:#0F172A">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600"><span>Nº ${esc(o.num||'S/N')} · ${esc(String(o.data||'').split('-').reverse().join('/'))}</span><span>${brl(o.valor)}</span></div>
+      <div style="font-size:12px;color:#334155">${esc(o.paciente||'(sem paciente)')}${o.procedimento?' · '+esc(o.procedimento):''}</div>
+      <div style="font-size:11px;color:#64748B">${[o.cliente,o.conv,o.status].filter(Boolean).map(esc).join(' · ')}</div>
+    </div>`).join('')}
+    <div class="fact"><button class="bcn" type="button">Fechar</button></div></div>`;
+  m.querySelector('.bcn').onclick=()=>closeModal('modal-orcs-medico');
+  m.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>{ closeModal('modal-orcs-medico'); openOrcSheet(el.dataset.id); });
+  openModal('modal-orcs-medico');
+}
+
 function openModal(id){ge(id).classList.add('open');document.body.style.overflow='hidden';}
 function closeModal(id,e){if(!e||e.target===ge(id)){ge(id).classList.remove('open');document.body.style.overflow='';}}
 
@@ -3126,7 +3208,7 @@ function rOrcStats(){
 
   ge('stats-medico-body').innerHTML = medRows.map(r=>`
     <tr>
-      <td style="font-size:12px;font-weight:500;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.nome}</td>
+      <td data-medico="${encodeURIComponent(r.nome)}" onclick="abrirOrcsMedico(decodeURIComponent(this.dataset.medico))" title="Ver orçamentos" style="cursor:pointer;color:#1D4ED8;text-decoration:underline;font-size:12px;font-weight:500;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.nome}</td>
       <td style="text-align:right;font-size:12px;color:#64748B">${r.visitas||0}</td>
       <td style="text-align:right;font-size:12px">${r.orcs}</td>
       <td style="text-align:right;font-size:12px;color:#166534;font-weight:600">${r.aprov}</td>
