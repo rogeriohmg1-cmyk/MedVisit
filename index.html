@@ -525,16 +525,16 @@ html,body{height:100%;background:#F0F4F8;font-family:-apple-system,BlinkMacSyste
 
         <!-- Por médico -->
         <div class="stat-section-title">👨‍⚕️ Por cirurgião — visitas × orçamentos × conversão</div>
-        <div style="overflow-x:auto">
+        <div style="overflow:auto;max-height:70vh">
           <table class="orc-table" id="stats-medico-table">
             <thead><tr>
-              <th>Cirurgião</th>
-              <th style="text-align:right">Visitas</th>
-              <th style="text-align:right">Orç.</th>
-              <th style="text-align:right">Aprovados</th>
-              <th style="text-align:right">Valor orçado</th>
-              <th style="text-align:right">Valor aprov.</th>
-              <th style="text-align:right">Conv.%</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;" onclick="ordenarMedicos('nome')">Cirurgião</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;text-align:right" onclick="ordenarMedicos('visitas')">Visitas</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;text-align:right" onclick="ordenarMedicos('orcs')">Orç.</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;text-align:right" onclick="ordenarMedicos('aprov')">Aprovados</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;text-align:right" onclick="ordenarMedicos('valorOrc')">Valor orçado</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;text-align:right" onclick="ordenarMedicos('valorAprov')">Valor aprov.</th>
+              <th style="position:sticky;top:0;z-index:2;background:#fff;cursor:pointer;text-align:right" onclick="ordenarMedicos('conv')">Conv.%</th>
               <th style="text-align:left;width:80px">Funil</th>
             </tr></thead>
             <tbody id="stats-medico-body"></tbody>
@@ -1302,7 +1302,9 @@ const NOMES_UNIFICADOS={
   'Rogério Araujo de Oliveira':['Rogerio Araujo de','Rogerio Araujo','Rogerio Araujo Oliveira'],
   'Antonio Albuquerque de Brito':['Antonio Albuquerque Brito','Antonio Brito'],
   'Felipe E Baires Campos':['Felipe Baires'],
-  'Luis Felipe Luckshal':['Luiz Felipe','Luiz Felipe Luckshal','Luis Felipe Lukshal','Luis Felipe'],
+  'Luis Felipe Luckshal':['Luiz Felipe','Luiz Felipe Luckshal','Luis Felipe Lukshal','Luis Felipe Lukschal','Luis Felipe','Luiz Luckshall','Luis Felipe Luckshal Barbosa'],
+  'Marcio Bruno F Amaral':['Marcio Bruno Amaral','Marcio Bruno'],
+  'Michel Campo Ribeiro':['Michel Campos Ribeiro','Michel Campos','Michel Campo'],
   'Marco Tulio Becheleni Avila':['Marco Tulio Becheleni'],
   'Gabriel Augusto Silva Carvalho':['Gabriel Carvalho'],
   'Rafael dos Santos Malheiro':['Rafael Malheiro','Rafael Malheiros','Rafael dos Santos Malheiros'],
@@ -2021,10 +2023,16 @@ function abrirOrcsMedico(nome){
     </div>`).join('')}
     <div class="fact"><button class="bcn" type="button">Fechar</button></div></div>`;
   m.querySelector('.bcn').onclick=()=>closeModal('modal-orcs-medico');
-  m.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>{ closeModal('modal-orcs-medico'); openOrcSheet(el.dataset.id); });
+  m.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>openOrcSheet(el.dataset.id));
   openModal('modal-orcs-medico');
 }
 
+// Toque no título da coluna ordena a tabela; tocar de novo inverte.
+var ordMed={col:'nome',dir:1};
+function ordenarMedicos(col){
+  ordMed={col, dir: ordMed.col===col ? -ordMed.dir : (col==='nome'?1:-1)};
+  rOrcStats();
+}
 function openModal(id){ge(id).classList.add('open');document.body.style.overflow='hidden';}
 function closeModal(id,e){if(!e||e.target===ge(id)){ge(id).classList.remove('open');document.body.style.overflow='';}}
 
@@ -3207,13 +3215,15 @@ function rOrcStats(){
 
   const medRows = Object.entries(medMap)
     .map(([nome,d])=>({nome, ...d, conv: d.orcs ? Math.round(d.aprov/d.orcs*100) : 0}))
-    .sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR',{sensitivity:'base'}));
+    .sort((a,b)=>ordMed.col==='nome'
+      ? ordMed.dir*a.nome.localeCompare(b.nome,'pt-BR',{sensitivity:'base'})
+      : ordMed.dir*((a[ordMed.col]||0)-(b[ordMed.col]||0)) || a.nome.localeCompare(b.nome,'pt-BR'));
 
   const maxValor = Math.max(...medRows.map(r=>r.valorOrc), 1);
 
   ge('stats-medico-body').innerHTML = medRows.map(r=>`
-    <tr>
-      <td data-medico="${encodeURIComponent(r.nome)}" onclick="abrirOrcsMedico(decodeURIComponent(this.dataset.medico))" title="Ver orçamentos" style="cursor:pointer;color:#1D4ED8;text-decoration:underline;font-size:12px;font-weight:500;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.nome}</td>
+    <tr data-medico="${encodeURIComponent(r.nome)}" onclick="abrirOrcsMedico(decodeURIComponent(this.dataset.medico))" title="Ver orçamentos" style="cursor:pointer">
+      <td style="cursor:pointer;color:#1D4ED8;text-decoration:underline;font-size:12px;font-weight:500;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.nome}</td>
       <td style="text-align:right;font-size:12px;color:#64748B">${r.visitas||0}</td>
       <td style="text-align:right;font-size:12px">${r.orcs}</td>
       <td style="text-align:right;font-size:12px;color:#166534;font-weight:600">${r.aprov}</td>
