@@ -2007,8 +2007,24 @@ function importData(){ge('imp-file').click();}
 function handleImport(e){
   const file=e.target.files[0];if(!file)return;
   const r=new FileReader();
-  r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(d.visits)visits=d.visits;if(d.docs)docs=d.docs;saveData();render();fbOverwriteColl('visits',visits);fbOverwriteColl('docs',docs);toast('Dados importados ✓');}catch{alert('Arquivo inválido.');}};
+  r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(d.tipo==='orcamentos'){importOrcs(d.orcs);return;}if(d.visits)visits=d.visits;if(d.docs)docs=d.docs;saveData();render();fbOverwriteColl('visits',visits);fbOverwriteColl('docs',docs);toast('Dados importados ✓');}catch{alert('Arquivo inválido.');}};
   r.readAsText(file);e.target.value='';
+}
+// Acrescenta orçamentos sem apagar nem sobrescrever os existentes
+function importOrcs(lista){
+  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
+  const chave=o=>[String(o.num||'').replace(/\D/g,''),norm(o.paciente)].join('|');
+  const tem=new Set(orcs.map(chave));
+  let n=0;
+  (lista||[]).forEach(o=>{
+    if(!o.id||tem.has(chave(o))||orcs.some(x=>x.id===o.id)) return;
+    const d=docs.find(x=>norm(x.nome).replace(/^DRA?\.? /,'')===norm(o.medico));
+    const rec={...o,medico:d?d.nome:o.medico,updatedAt:Date.now()};
+    orcs.unshift(rec); tem.add(chave(rec)); fbPutRecord('orcs',rec); n++;
+    if(rec.conv&&!CONV_FIXOS.includes(rec.conv)&&!convenios.includes(rec.conv)){convenios.push(rec.conv);saveConvenios();fbPutConvenio(rec.conv);}
+  });
+  saveNewData(); rebuildConvFilter(); rOrc();
+  alert(n+' orçamento(s) importado(s). '+((lista||[]).length-n)+' já existia(m).');
 }
 function clearData(){
   if(!confirm('Apagar TODOS os dados? Esta ação não pode ser desfeita.'))return;
