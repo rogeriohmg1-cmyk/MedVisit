@@ -705,9 +705,9 @@ html,body{height:100%;background:#F0F4F8;font-family:-apple-system,BlinkMacSyste
       <div style="font-size:11px;font-weight:700;color:#94A3B8;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">📊 Cobertura de Mercado — Bucos em MG</div>
       <div class="res-kpi-row">
         <div class="res-kpi"><div class="res-kpi-n">549</div><div class="res-kpi-l">Bucos em MG</div></div>
-        <div class="res-kpi"><div class="res-kpi-n">232</div><div class="res-kpi-l">Cadastrados</div></div>
+        <div class="res-kpi"><div class="res-kpi-n" id="rx-cad">0</div><div class="res-kpi-l">Cadastrados</div></div>
         <div class="res-kpi"><div class="res-kpi-n" id="rx-vis">0</div><div class="res-kpi-l">Visitados</div></div>
-        <div class="res-kpi"><div class="res-kpi-n" style="color:#D85A30">470</div><div class="res-kpi-l">Potencial</div></div>
+        <div class="res-kpi"><div class="res-kpi-n" id="rx-pot" style="color:#D85A30">0</div><div class="res-kpi-l">Potencial</div></div>
       </div>
       <div style="font-size:11px;font-weight:700;color:#94A3B8;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;margin-top:4px">🏆 Ranking de prioridade por cidade</div>
       <div class="res-table-wrap">
@@ -4124,47 +4124,53 @@ function rHosp(){
 // ═══════════════════════════════════════
 // ── RESUMO DE MERCADO ──
 // ═══════════════════════════════════════
-const RANKING_DATA=[
-  {rank:1,cidade:"Belo Horizonte",cad:112,vis:0,pct:21,est:265,pot:242,ultima:"03/06/2026",dias:2,score:61},
-  {rank:2,cidade:"Juiz De Fora",cad:10,vis:0,pct:0,est:24,pot:24,ultima:"nunca",dias:1460,score:41},
-  {rank:3,cidade:"Uberlândia",cad:10,vis:0,pct:0,est:24,pot:24,ultima:"nunca",dias:1460,score:41},
-  {rank:4,cidade:"Sete Lagoas",cad:7,vis:1,pct:14,est:17,pot:16,ultima:"14/12/2020",dias:1999,score:39},
-  {rank:5,cidade:"Barbacena",cad:7,vis:0,pct:0,est:17,pot:17,ultima:"nunca",dias:1460,score:39},
-  {rank:6,cidade:"Poços De Caldas",cad:6,vis:0,pct:0,est:14,pot:14,ultima:"nunca",dias:1460,score:38},
-  {rank:7,cidade:"Ipatinga",cad:5,vis:0,pct:0,est:12,pot:12,ultima:"nunca",dias:1460,score:38},
-  {rank:8,cidade:"Manhuaçu",cad:3,vis:0,pct:0,est:7,pot:7,ultima:"nunca",dias:1460,score:37},
-  {rank:9,cidade:"Alfenas",cad:3,vis:0,pct:0,est:7,pot:7,ultima:"nunca",dias:1460,score:37},
-  {rank:10,cidade:"Ponte Nova",cad:4,vis:1,pct:25,est:9,pot:8,ultima:"06/03/2020",dias:2282,score:37},
-  {rank:11,cidade:"Itabira",cad:4,vis:0,pct:0,est:9,pot:9,ultima:"nunca",dias:1460,score:37},
-  {rank:12,cidade:"São João Del Rey",cad:3,vis:0,pct:0,est:7,pot:7,ultima:"nunca",dias:1460,score:37},
-  {rank:13,cidade:"Varginha",cad:4,vis:0,pct:0,est:9,pot:9,ultima:"nunca",dias:1460,score:37},
-  {rank:14,cidade:"Três Corações",cad:4,vis:0,pct:0,est:9,pot:9,ultima:"nunca",dias:1460,score:37},
-  {rank:15,cidade:"Montes Claros",cad:3,vis:0,pct:0,est:7,pot:7,ultima:"nunca",dias:1460,score:37},
-  {rank:16,cidade:"Curvelo",cad:2,vis:0,pct:0,est:5,pot:5,ultima:"nunca",dias:1460,score:36},
-  {rank:17,cidade:"Conselheiro Lafaiete",cad:2,vis:0,pct:0,est:5,pot:5,ultima:"nunca",dias:1460,score:36},
-  {rank:18,cidade:"Divinópolis",cad:2,vis:0,pct:0,est:5,pot:5,ultima:"nunca",dias:1460,score:36},
-  {rank:19,cidade:"Uberaba",cad:2,vis:0,pct:0,est:5,pot:5,ultima:"nunca",dias:1460,score:36},
-  {rank:20,cidade:"Governador Valadares",cad:5,vis:1,pct:20,est:12,pot:11,ultima:"nunca",dias:1460,score:36},
-];
+// Ranking calculado a partir dos cadastros e visitas
+const BUCOS_MG=549, CAD_REF=232; // estimativa por cidade = cadastrados × (549/232)
+function calcRanking(){
+  const cidades=new Map(), porNome=new Map();
+  docs.filter(d=>d.esp==='BUCO MAXILO').forEach(d=>{
+    const k=chaveNome(d.cidade), n=chaveNome(d.nome);
+    if(!k||!n||(d.uf&&d.uf.toUpperCase()!=='MG')||porNome.has(n)) return;
+    if(!cidades.has(k)) cidades.set(k,{cidade:d.cidade.trim(),cad:0,visitados:new Set(),ult:0});
+    cidades.get(k).cad++; porNome.set(n,k);
+  });
+  visits.forEach(v=>{
+    const n=chaveNome(v.medico), c=cidades.get(porNome.get(n));
+    if(!c) return;
+    c.visitados.add(n);
+    if(Number(v.data)>c.ult) c.ult=Number(v.data);
+  });
+  const lista=[...cidades.values()].map(c=>{
+    const vis=c.visitados.size, est=Math.round(c.cad*BUCOS_MG/CAD_REF);
+    return {cidade:c.cidade,cad:c.cad,vis,est,pot:Math.max(est-vis,0),pct:Math.round(vis/c.cad*100),
+      ultima:c.ult?fd(x2d(c.ult)):'nunca', dias:c.ult?Math.max(0,d2x(new Date().toISOString().split('T')[0])-Math.floor(c.ult)):9999};
+  });
+  const maxPot=Math.max(1,...lista.map(r=>r.pot));
+  // Score 0-100: 50 potencial + 25 falta de cobertura + 25 tempo sem visita
+  lista.forEach(r=>r.score=Math.round(50*Math.sqrt(r.pot/maxPot)+25*(1-r.pct/100)+25*Math.min(r.dias,365)/365));
+  lista.sort((a,b)=>b.score-a.score||b.pot-a.pot||a.cidade.localeCompare(b.cidade,'pt-BR'));
+  lista.forEach((r,i)=>r.rank=i+1);
+  return lista;
+}
 
 function rResumo(){
-  // KPI visitados dinâmico
-  const bucos=docs.filter(d=>d.esp==='BUCO MAXILO');
-  const visitsBuco=visits.filter(v=>v.esp==='BUCO MAXILO');
-  const med_vis=new Set(visitsBuco.map(v=>v.medico)).size;
-  if(ge('rx-vis'))ge('rx-vis').textContent=med_vis;
+  const ranking=calcRanking();
+  const soma=c=>ranking.reduce((t,r)=>t+r[c],0);
+  if(ge('rx-cad'))ge('rx-cad').textContent=soma('cad');
+  if(ge('rx-vis'))ge('rx-vis').textContent=soma('vis');
+  if(ge('rx-pot'))ge('rx-pot').textContent=Math.max(BUCOS_MG-soma('vis'),0);
 
   const tbody=ge('lres');
   if(!tbody)return;
 
-  tbody.innerHTML=RANKING_DATA.map(r=>{
+  tbody.innerHTML=ranking.map(r=>{
     const barColor=r.pct===0?'#E24B4A':r.pct<30?'#EF9F27':'#1D9E75';
-    const scColor=r.score>=55?'#E24B4A':r.score>=39?'#EF9F27':'#1D9E75';
+    const scColor=r.score>=65?'#E24B4A':r.score>=50?'#EF9F27':'#1D9E75';
     const diasLbl=r.ultima==='nunca'?'<span style="color:#E24B4A;font-weight:600">nunca</span>':
       r.dias>365?`<span style="color:#E24B4A">${Math.round(r.dias/30)}m atrás</span>`:
       r.dias>90?`<span style="color:#EF9F27">${r.dias}d</span>`:
       `<span style="color:#1D9E75">${r.dias}d</span>`;
-    return`<tr onclick="abrirCidade('${r.cidade}')" title="Ver cirurgiões" style="cursor:pointer">
+    return`<tr data-c="${encodeURIComponent(r.cidade)}" onclick="abrirCidade(decodeURIComponent(this.dataset.c))" title="Ver cirurgiões" style="cursor:pointer">
       <td style="color:#94A3B8;font-size:11px">${r.rank}</td>
       <td style="font-weight:500;font-size:12px;color:#1D4ED8;text-decoration:underline">${r.cidade}</td>
       <td style="text-align:right">${r.cad}</td>
