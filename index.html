@@ -2033,6 +2033,31 @@ function ordenarMedicos(col){
   ordMed={col, dir: ordMed.col===col ? -ordMed.dir : (col==='nome'?1:-1)};
   rOrcStats();
 }
+// ── CIRURGIÕES DA CIDADE (toque no ranking) ──
+function abrirCidade(cidade){
+  const esc=t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const alvo=chaveNome(cidade);
+  const lista=docs.filter(d=>chaveNome(d.cidade)===alvo).sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+  let m=ge('modal-cidade');
+  if(!m){
+    m=document.createElement('div'); m.id='modal-cidade'; m.className='modal-ov'; m.style.zIndex=90;
+    m.onclick=e=>closeModal('modal-cidade',e);
+    document.body.appendChild(m);
+  }
+  const linha=(rotulo,v)=>v?`<div style="font-size:12px;color:#334155"><b>${rotulo}:</b> ${esc(v)}</div>`:'';
+  m.innerHTML=`<div class="sheet"><div class="sh-handle"></div>
+    <div class="sh-title">${esc(cidade)}</div>
+    <div style="font-size:12px;color:#64748B;margin-bottom:8px">${lista.length} cirurgião(ões) cadastrado(s)</div>
+    ${lista.map((d,i)=>`<div data-i="${i}" style="padding:10px 0;border-bottom:1px solid #E2E8F0;cursor:pointer">
+      <div style="font-size:13px;font-weight:600;color:#0F172A">${esc(d.nome)}</div>
+      ${linha('Especialidade',d.esp)}${linha('CRM/CRO',d.crm)}${linha('Prioridade',d.prio)}${linha('Hospital',d.hosp)}${linha('Endereço',d.end)}${linha('Telefone',d.tel)}${linha('Celular',d.cel)}${linha('E-mail',d.email)}${linha('Obs',d.obs)}
+    </div>`).join('')}
+    <div class="fact"><button class="bcn" type="button">Fechar</button></div></div>`;
+  m.querySelector('.bcn').onclick=()=>closeModal('modal-cidade');
+  m.querySelectorAll('[data-i]').forEach(el=>el.onclick=()=>openDocSheet(lista[el.dataset.i].id));
+  openModal('modal-cidade');
+}
+
 function openModal(id){ge(id).classList.add('open');document.body.style.overflow='hidden';}
 function closeModal(id,e){if(!e||e.target===ge(id)){ge(id).classList.remove('open');document.body.style.overflow='';}}
 
@@ -4139,9 +4164,9 @@ function rResumo(){
       r.dias>365?`<span style="color:#E24B4A">${Math.round(r.dias/30)}m atrás</span>`:
       r.dias>90?`<span style="color:#EF9F27">${r.dias}d</span>`:
       `<span style="color:#1D9E75">${r.dias}d</span>`;
-    return`<tr>
+    return`<tr onclick="abrirCidade('${r.cidade}')" title="Ver cirurgiões" style="cursor:pointer">
       <td style="color:#94A3B8;font-size:11px">${r.rank}</td>
-      <td style="font-weight:500;font-size:12px">${r.cidade}</td>
+      <td style="font-weight:500;font-size:12px;color:#1D4ED8;text-decoration:underline">${r.cidade}</td>
       <td style="text-align:right">${r.cad}</td>
       <td style="text-align:right">${r.vis}</td>
       <td>
